@@ -48,7 +48,7 @@ func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 	rows, err := s.db.Query(`SELECT number, client, status, address, created_at
 						FROM parcel WHERE client = :client`, sql.Named("client", client))
 	if err != nil {
-		return []Parcel{}, err
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -57,7 +57,7 @@ func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 		data := Parcel{}
 		err := rows.Scan(&data.Number, &data.Client, &data.Status, &data.Address, &data.CreatedAt)
 		if err != nil {
-			return []Parcel{}, err
+			return nil, err
 		}
 		res = append(res, data)
 	}
@@ -78,39 +78,36 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 }
 
 func (s ParcelStore) SetAddress(number int, address string) error {
-
-	var stat string
-	row := s.db.QueryRow("SELECT status FROM parcel WHERE number = :number", sql.Named("number", number))
-	err := row.Scan(&stat)
-	if err != nil {
-		return err
-	}
-
-	if stat != "registered" {
-		return fmt.Errorf("cannot update address: current status is %q, required \"registered\"", stat)
-	}
-	_, err = s.db.Exec(`UPDATE parcel SET address = :address WHERE number = :number`,
+	res, err := s.db.Exec(`UPDATE parcel SET address = :address WHERE number = :number AND status = :status`,
 		sql.Named("address", address),
-		sql.Named("number", number))
+		sql.Named("number", number),
+		sql.Named("status", ParcelStatusRegistered))
 	if err != nil {
 		return err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return fmt.Errorf("cannot update address: parcel not found or status is not %q", ParcelStatusRegistered)
 	}
 	return nil
 }
 
 func (s ParcelStore) Delete(number int) error {
-	var stat string
-	row := s.db.QueryRow("SELECT status FROM parcel WHERE number = :number", sql.Named("number", number))
-	err := row.Scan(&stat)
+	res, err := s.db.Exec(`DELETE FROM parcel WHERE number = :number AND status = :status`,
+		sql.Named("number", number),
+		sql.Named("status", ParcelStatusRegistered))
 	if err != nil {
 		return err
 	}
-	if stat != "registered" {
-		return fmt.Errorf("cannot delete: current status is %q, required \"registered\"", stat)
-	}
-	_, err = s.db.Exec(`DELETE FROM parcel WHERE number = :number`, sql.Named("number", number))
+	rows, err := res.RowsAffected()
 	if err != nil {
 		return err
+	}
+	if rows == 0 {
+		return fmt.Errorf("cannot delete: parcel not found or status is not %q", ParcelStatusRegistered)
 	}
 	return nil
 }
