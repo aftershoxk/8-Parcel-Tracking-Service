@@ -62,7 +62,7 @@ func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 		res = append(res, data)
 	}
 	if err := rows.Err(); err != nil {
-		return []Parcel{}, err
+		return nil, err
 	}
 	return res, nil
 }
